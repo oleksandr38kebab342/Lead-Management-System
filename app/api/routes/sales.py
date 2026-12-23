@@ -2,9 +2,9 @@
 
 import uuid
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import CurrentUser, DbSession, require_staff
 from app.schemas.sale import SaleRead, SaleStageUpdateRequest
 from app.services.transfer_service import TransferService
 
@@ -28,7 +28,11 @@ async def list_sales(
     return await svc.list_sales(limit=limit, offset=offset)
 
 
-@router.patch("/{sale_id}/stage", response_model=SaleRead)
+@router.patch(
+    "/{sale_id}/stage",
+    response_model=SaleRead,
+    dependencies=[Depends(require_staff)],
+)
 async def update_sale_stage(
     sale_id: uuid.UUID,
     data: SaleStageUpdateRequest,

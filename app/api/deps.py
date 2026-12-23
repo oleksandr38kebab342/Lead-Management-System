@@ -74,6 +74,16 @@ async def require_manager_or_admin(user: CurrentUser) -> User:
     return user
 
 
+async def require_staff(user: CurrentUser) -> User:
+    """Route-level dependency — any role except the read-only viewer."""
+    if user.role not in ("manager", "sales", "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Manager, sales or admin role required",
+        )
+    return user
+
+
 async def require_sales_or_admin(user: CurrentUser) -> User:
     """Router/route-level dependency — requires sales or admin role."""
     if user.role not in ("sales", "admin"):

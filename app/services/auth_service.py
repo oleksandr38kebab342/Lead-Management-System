@@ -9,14 +9,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.user import User
-from app.schemas.user import UserCreate
+from app.schemas.user import UserCreate, UserRole
 
 
 class AuthService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def register(self, data: UserCreate) -> User:
+    async def register(self, data: UserCreate, role: UserRole = UserRole.viewer) -> User:
+        """Create a user. The role is chosen by the server-side caller, never by request data."""
         existing = await self.db.execute(select(User).where(User.email == data.email))
         if existing.scalar_one_or_none():
             raise ConflictError(f"User with email {data.email} already exists")
@@ -25,7 +26,7 @@ class AuthService:
             name=data.name,
             email=data.email,
             hashed_password=hash_password(data.password),
-            role=data.role.value,
+            role=role.value,
         )
         self.db.add(user)
         await self.db.flush()
