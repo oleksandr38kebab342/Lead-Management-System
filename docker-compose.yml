@@ -1,4 +1,16 @@
-version: "3.9"
+# Local development stack. The passwords and keys below are defaults for your
+# own machine only; ports are bound to 127.0.0.1.
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/lead_management
+  REDIS_URL: redis://redis:6379/0
+  SECRET_KEY: ${SECRET_KEY:-local-development-only}
+  WEBHOOK_API_KEY: ${WEBHOOK_API_KEY:-}
+  APP_ENV: development
+  LOG_LEVEL: INFO
+  LOG_FORMAT: json
+  AI_SERVICE_URL: http://ai-mock:8001/api/evaluate
+  AI_MODEL_VERSION: v1.0.0
 
 services:
   # ── PostgreSQL ──────────────────────────────────────────────────
@@ -9,50 +21,54 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: lead_management
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      # -h forces TCP, so the temporary server used during init does not count.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d lead_management"]
       interval: 5s
       timeout: 3s
-      retries: 5
+      retries: 10
 
   # ── Redis ───────────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
 
+  # ── Mock of the external AI service ─────────────────────────────
+  ai-mock:
+    build: .
+    command: ["python", "-m", "mock_ai.server"]
+
+  # ── Database migrations (runs once, then exits) ─────────────────
+  migrate:
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    environment: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   # ── API ─────────────────────────────────────────────────────────
   api:
     build: .
     ports:
-      - "8000:8000"
-    environment:
-      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/lead_management
-      REDIS_URL: redis://redis:6379/0
-      SECRET_KEY: change-me-in-production
-      APP_ENV: development
-      DEBUG: "true"
-      LOG_LEVEL: INFO
-      LOG_FORMAT: json
-      AI_SERVICE_URL: http://ai-mock:8001/api/evaluate
-      AI_MODEL_VERSION: v1.0.0
+      - "127.0.0.1:8000:8000"
+    environment: *app-env
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
-    command: >
-      sh -c "
-        uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-      "
+      ai-mock:
+        condition: service_started
 
 volumes:
   pgdata:
