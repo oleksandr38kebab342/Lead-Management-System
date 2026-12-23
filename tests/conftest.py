@@ -1,6 +1,5 @@
 """Shared test fixtures — async DB session with SQLite, test client, test user."""
 
-import asyncio
 import uuid
 from collections.abc import AsyncGenerator
 
@@ -19,13 +18,6 @@ TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
 
 engine = create_async_engine(TEST_DB_URL, echo=False)
 TestSessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-
-
-@pytest.fixture(scope="session")
-def event_loop():
-    loop = asyncio.new_event_loop()
-    yield loop
-    loop.close()
 
 
 @pytest.fixture(autouse=True)
