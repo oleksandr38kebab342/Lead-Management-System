@@ -118,7 +118,7 @@ async def add_activity(
 @router.post(
     "/{lead_id}/ai_evaluate",
     response_model=AIEvaluateResponse,
-    dependencies=[Depends(require_manager_or_admin), Depends(rate_limit(10, 60))],
+    dependencies=[Depends(require_manager_or_admin), Depends(rate_limit("RATE_LIMIT_AI_EVAL"))],
 )
 async def ai_evaluate(
     lead_id: uuid.UUID,
@@ -169,7 +169,7 @@ async def list_ai_evaluations(lead_id: uuid.UUID, db: DbSession, user: CurrentUs
     "/{lead_id}/transfer",
     response_model=TransferResponse,
     status_code=201,
-    dependencies=[Depends(require_manager_or_admin), Depends(rate_limit(5, 60))],
+    dependencies=[Depends(require_manager_or_admin), Depends(rate_limit("RATE_LIMIT_TRANSFER"))],
 )
 async def transfer_lead(
     lead_id: uuid.UUID, data: TransferRequest, db: DbSession, user: CurrentUser

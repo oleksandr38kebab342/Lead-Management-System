@@ -9,6 +9,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.core.rate_limiter import RateLimiter, set_rate_limiter
 from app.core.security import hash_password
 from app.models import AIEvaluation, AuditLog, Lead, LeadActivity, Sale, User  # noqa
 from app.models.base import Base
@@ -25,6 +26,14 @@ def event_loop():
     loop = asyncio.new_event_loop()
     yield loop
     loop.close()
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limiter():
+    """Each test gets empty in-memory counters and never touches a real Redis."""
+    set_rate_limiter(RateLimiter(None))
+    yield
+    set_rate_limiter(None)
 
 
 @pytest_asyncio.fixture(autouse=True)

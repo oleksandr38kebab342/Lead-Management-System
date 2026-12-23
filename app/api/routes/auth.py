@@ -1,8 +1,9 @@
 """Auth routes — login, register."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app.api.deps import DbSession
+from app.core.rate_limiter import rate_limit
 from app.schemas.user import LoginRequest, TokenResponse, UserCreate, UserRead
 from app.services.auth_service import AuthService
 
@@ -16,7 +17,11 @@ async def register(data: UserCreate, db: DbSession):
     return user
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+    dependencies=[Depends(rate_limit("RATE_LIMIT_LOGIN"))],
+)
 async def login(data: LoginRequest, db: DbSession):
     svc = AuthService(db)
     _, token = await svc.authenticate(data.email, data.password)

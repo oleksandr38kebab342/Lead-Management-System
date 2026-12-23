@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     # Rate limiting
     RATE_LIMIT_AI_EVAL: str = "10/minute"
     RATE_LIMIT_TRANSFER: str = "5/minute"
+    RATE_LIMIT_LOGIN: str = "5/minute"
 
     # Data Retention (TTL)
     AI_EVALUATION_RETENTION_DAYS: int = 365  # 1 year

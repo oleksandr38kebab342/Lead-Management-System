@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.logging import get_logger, setup_logging
 from app.core.metrics import APP_INFO, HTTP_REQUEST_DURATION, HTTP_REQUESTS_TOTAL
+from app.core.rate_limiter import get_rate_limiter, set_rate_limiter
 
 settings = get_settings()
 logger = get_logger(__name__)
@@ -27,6 +28,8 @@ async def lifespan(app: FastAPI):
     logger.info("application_starting", version=settings.APP_VERSION)
     yield
     logger.info("application_shutting_down")
+    await get_rate_limiter().close()
+    set_rate_limiter(None)
 
 
 def create_app() -> FastAPI:
