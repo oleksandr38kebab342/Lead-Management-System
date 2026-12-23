@@ -50,6 +50,19 @@ def _get_cache_key(lead_id: uuid.UUID, updated_at: datetime) -> str:
     return hashlib.sha256(key_str.encode()).hexdigest()
 
 
+def _budget_allows(cost: float) -> tuple[bool, str | None]:
+    """Would one more call costing `cost` stay within both limits? Records nothing."""
+    _check_and_update_budget(0.0)  # reset counters on a new day or month
+    for period, limit, name in (
+        ("daily", settings.AI_DAILY_BUDGET_USD, "Daily"),
+        ("monthly", settings.AI_MONTHLY_BUDGET_USD, "Monthly"),
+    ):
+        # Rounded so accumulated float error cannot refuse the last affordable call.
+        if round(_budget_tracker[f"{period}_spent_usd"] + cost, 6) > limit:
+            return False, f"{name} AI budget exceeded (${limit})"
+    return True, None
+
+
 def _check_and_update_budget(cost: float = 0.0) -> tuple[bool, str | None]:
     """
     Check if budget allows an evaluation and update tracking.
@@ -202,7 +215,7 @@ class AIService:
                     return existing
 
         # Check budget before making external call
-        allowed, reason = _check_and_update_budget(0.0)  # Pre-check without cost
+        allowed, reason = _budget_allows(settings.AI_COST_PER_EVAL_USD)
         if not allowed:
             logger.warning("ai_budget_exceeded", lead_id=str(lead.id), reason=reason)
             raise RateLimitError(reason)
