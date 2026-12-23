@@ -1,257 +1,220 @@
 # Lead Management System
 
-Backend-сервіс для зберігання, обробки лідів та AI-оцінки з метою передачі в продажі.
+A backend service that stores sales leads, scores them with an AI service and moves qualified
+ones into a sales pipeline. Built with FastAPI, async SQLAlchemy, PostgreSQL and Redis.
 
-## Стек технологій
+## Features
 
-- **Python 3.11+** / **FastAPI** (async)
-- **PostgreSQL** + **asyncpg** / **SQLAlchemy 2.0** (async ORM)
-- **Alembic** — міграції БД
-- **Redis** — кеш, rate limiting (опціонально)
-- **Prometheus** — метрики
-- **structlog** — структуровані логи (JSON)
-- **Docker / Docker Compose** — контейнеризація
+- Two state machines: a lead pipeline and a sales pipeline, with no stage skipping.
+- Transfer to sales only when business rules pass, inside one transaction with row locking.
+- AI scoring through an external HTTP service, with retries, a heuristic fallback, result
+  caching and a daily/monthly spending limit.
+- JWT authentication and role-based access control.
+- Rate limiting on login, AI evaluation and transfer, shared through Redis.
+- Audit log entries for lead, activity, AI evaluation, sale and role changes.
+- Prometheus metrics and structured JSON logs.
 
-## Швидкий старт
+## Architecture
 
-### 1. Локальний запуск (Docker Compose)
-
-```bash
-# Запуск PostgreSQL + Redis + API
-docker-compose up -d
-
-# Перевірка
-curl http://localhost:8000/health
+```
+client ──► FastAPI routes ──► services ──► SQLAlchemy (async) ──► PostgreSQL
+webhook ─┘      │                │
+                │                └──► external AI service (bundled mock for local use)
+                └──► rate limiter ──► Redis (in-memory fallback)
 ```
 
-### 2. Локальний запуск (без Docker)
+| Path | Contents |
+|------|----------|
+| `app/api` | Routes and dependencies (auth, roles, API key) |
+| `app/services` | Business logic |
+| `app/models`, `app/schemas` | Database models and request/response schemas |
+| `app/core` | Settings, database, security, rate limiter, metrics, logging |
+| `app/workers` | Background AI evaluation (FastAPI `BackgroundTasks`) |
+| `app/cli.py` | Admin creation and role changes |
+| `migrations` | Alembic migrations |
+| `mock_ai` | Local stand-in for the AI service |
+| `tests` | Unit and integration tests, PowerShell smoke test |
+
+## Quick start (Docker Compose)
 
 ```bash
-# Створити віртуальне середовище
+docker compose up -d --build
+```
+
+This starts PostgreSQL, Redis, the AI mock and the API on http://localhost:8000, applying the
+database migrations first. Interactive API docs are at http://localhost:8000/docs.
+
+The compose file holds development defaults only. For anything other than your own machine,
+set `SECRET_KEY` and change the database password.
+
+Create the first admin (there is no way to do this through the public API):
+
+```bash
+# bash; the password is read without being echoed or saved in shell history
+export ADMIN_EMAIL=admin@example.com
+read -rs ADMIN_PASSWORD && export ADMIN_PASSWORD
+docker compose exec -e ADMIN_EMAIL -e ADMIN_PASSWORD api python -m app.cli create-admin
+```
+
+To enable the lead webhook, set `WEBHOOK_API_KEY` in the environment or in a `.env` file
+before starting the stack:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+## Running without Docker
+
+Requires Python 3.11+ and PostgreSQL. Redis is optional.
+
+```bash
 python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# Linux/Mac:
-source .venv/bin/activate
-
-# Встановити залежності
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt -r requirements-dev.txt
-
-# Налаштувати змінні оточення (або створити .env файл)
-# DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/lead_management
-# SECRET_KEY=your-secret-key
-# REDIS_URL=redis://localhost:6379/0
-
-# Застосувати міграції
+cp .env.example .env               # then edit DATABASE_URL, SECRET_KEY, ...
 alembic upgrade head
-
-# Запустити сервер
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+python -m mock_ai.server           # in a second terminal
+uvicorn app.main:app --reload
 ```
 
-### 3. Запуск тестів
+## Roles
+
+`/auth/register` always creates a `viewer`; a `role` sent by the client is ignored. An operator
+with server access grants other roles:
 
 ```bash
-# Unit та integration тести
-pytest tests/ -v --tb=short
-
-# З покриттям
-pytest tests/ -v --cov=app --cov-report=term-missing
-
-# Smoke тести (потрібен запущений сервер)
-# PowerShell:
-.\tests\smoke_test.ps1
+python -m app.cli set-role someone@example.com manager
+# in Docker: docker compose exec api python -m app.cli set-role someone@example.com manager
 ```
 
-## API документація
+| Action | viewer | sales | manager | admin |
+|--------|:------:|:-----:|:-------:|:-----:|
+| Read leads, evaluations and sales | yes | yes | yes | yes |
+| Update a sale stage | | yes | yes | yes |
+| Create leads and activities, change lead stage, run AI, transfer | | | yes | yes |
+| `/api/admin/*` | | | | yes |
 
-Після запуску доступна:
-- **Swagger UI**: http://localhost:8000/docs
-- **ReDoc**: http://localhost:8000/redoc
-- **OpenAPI JSON**: http://localhost:8000/openapi.json
+## API examples
 
-## Основні ендпоінти
-
-### Авторизація
-| Метод | URL | Опис |
-|-------|-----|------|
-| POST | `/auth/register` | Реєстрація нового користувача |
-| POST | `/auth/login` | Вхід, отримання JWT |
-
-### Ліди
-| Метод | URL | Роль | Опис |
-|-------|-----|------|------|
-| POST | `/api/leads` | manager, admin | Створити ліда |
-| GET | `/api/leads` | all | Список лідів |
-| GET | `/api/leads/{id}` | all | Деталі ліда + AI оцінки |
-| PATCH | `/api/leads/{id}/stage` | manager, admin | Оновити стадію |
-| POST | `/api/leads/{id}/activities` | manager, admin | Додати активність |
-| POST | `/api/leads/{id}/ai_evaluate` | manager, admin | AI аналіз (sync/async) |
-| GET | `/api/leads/{id}/ai_evaluations` | all | Історія AI оцінок |
-| POST | `/api/leads/{id}/transfer` | manager, admin | Передати в продажі |
-
-### Продажі
-| Метод | URL | Опис |
-|-------|-----|------|
-| GET | `/api/sales` | Список продажів |
-| GET | `/api/sales/{id}` | Деталі продажу |
-| PATCH | `/api/sales/{id}/stage` | Оновити стадію продажу |
-
-### Адмін
-| Метод | URL | Роль | Опис |
-|-------|-----|------|------|
-| GET | `/api/admin/ai/status` | admin | Статус AI моделі |
-| POST | `/api/admin/ai/retrain` | admin | Тригер перетренування |
-
-### Webhooks
-| Метод | URL | Опис |
-|-------|-----|------|
-| POST | `/api/webhooks/lead_created` | Зовнішні сервіси надсилають лідів |
-
-### Система
-| Метод | URL | Опис |
-|-------|-----|------|
-| GET | `/health` | Health check |
-| GET | `/metrics` | Prometheus метрики |
-
-## Стейт-машина ліда
-
-### Холодна стадія (Cold Pipeline)
-```
-new → contacted → qualified → transferred → lost
-```
-
-### Стадія продажів (Sales Pipeline)
-```
-new → kyc → agreement → paid → lost
-```
-
-**Правила:**
-- Перехід **тільки по порядку** (неможливо перескакувати)
-- `transferred` та `paid` — **незмінні** (immutable)
-- Перехід в `lost` дозволений з будь-якої не-immutable стадії
-- Перехід в `transferred` тільки через `/transfer` endpoint з перевіркою бізнес-правил
-
-## Бізнес-правила передачі в продажі
-
-Для успішного transfer потрібно:
-1. **AI score ≥ 0.6** (останній `AIEvaluation`)
-2. **`business_domain` IS NOT NULL**
-3. Стадія ліда = `qualified`
-4. Немає існуючого запису продажу
-
-При transfer в одній транзакції:
-- Створюється запис `Sale`
-- Оновлюється `lead.stage = 'transferred'`
-- Записується `AuditLog`
-- Використовується `SELECT ... FOR UPDATE` для запобігання race conditions
-
-## AI-сервіс (контракт)
-
-### Input
-```json
-{
-  "lead_id": "uuid",
-  "source": "partner",
-  "stage": "contacted",
-  "activity_count": 12,
-  "business_domain": "first",
-  "last_messages": [
-    {"role": "lead", "text": "..."},
-    {"role": "manager", "text": "..."}
-  ],
-  "metadata": {}
-}
-```
-
-### Output
-```json
-{
-  "score": 0.78,
-  "recommendation": "transfer_to_sales",
-  "reason": "High activity and clear business domain",
-  "model_version": "v1.2.0",
-  "confidence": 0.85,
-  "explain": {}
-}
-```
-
-**Безпека AI:**
-- PII stripping (email, phone) перед відправкою
-- Truncate тексту (макс. 2000 символів)
-- Retry з exponential backoff (3 спроби)
-- Fallback heuristic scoring при недоступності зовнішнього сервісу
-- Версіонування моделей
-
-## Схема БД
-
-```
-users          — id, name, email, hashed_password, role, last_login
-leads          — id, source, business_domain, stage, activity_count, owner_id, metadata
-lead_activities — id, lead_id, type, direction, text, actor_id
-ai_evaluations — id, lead_id, score, recommendation, reason, model_version, confidence, raw_response
-sales          — id, lead_id (unique), assigned_to, stage
-audit_logs     — id, entity_type, entity_id, action, actor_id, payload
-```
-
-## Безпека
-
-- **JWT авторизація** (Bearer token)
-- **RBAC** — ролі: `manager`, `sales`, `admin`
-- **Rate limiting** на AI evaluation (10/хв) та transfer (5/хв)
-- **PII redaction** перед відправкою в зовнішні сервіси
-- **Password hashing** (bcrypt)
-- **Input validation** (Pydantic)
-
-## Моніторинг
-
-### Prometheus метрики
-- `leads_created_total` — кількість створених лідів (по source)
-- `leads_by_stage` — ліди по стадіях
-- `stage_transitions_total` — переходи стадій
-- `transfers_total` — успішні трансфери
-- `transfers_rejected_total` — відхилені трансфери (по причині)
-- `ai_evaluations_total` — AI оцінки (sync/async/fallback)
-- `ai_score` — гістограма AI скорів
-- `ai_evaluation_duration_seconds` — тривалість AI оцінок
-- `http_requests_total` — HTTP запити
-- `http_request_duration_seconds` — тривалість запитів
-
-### Health endpoint
 ```bash
-curl http://localhost:8000/health
-# {"status": "ok", "version": "0.1.0", "database": "ok"}
+API=http://localhost:8000
+
+# Log in (here: the admin created above)
+curl -s -X POST $API/auth/login -H "Content-Type: application/json" \
+  -d "{\"email\": \"$ADMIN_EMAIL\", \"password\": \"$ADMIN_PASSWORD\"}"
+TOKEN=...   # access_token from the response
+
+# Create a lead
+curl -s -X POST $API/api/leads -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"source": "partner", "business_domain": "first"}'
+LEAD_ID=... # id from the response
+
+# new -> contacted -> qualified
+curl -s -X PATCH $API/api/leads/$LEAD_ID/stage -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"to_stage": "contacted"}'
+curl -s -X PATCH $API/api/leads/$LEAD_ID/stage -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"to_stage": "qualified"}'
+
+# Score it, then hand it to sales
+curl -s -X POST $API/api/leads/$LEAD_ID/ai_evaluate -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"sync": true}'
+curl -s -X POST $API/api/leads/$LEAD_ID/transfer -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{}'
+
+# A lead pushed by an external system
+curl -s -X POST $API/api/webhooks/lead_created -H "X-API-Key: $WEBHOOK_API_KEY" \
+  -H "Content-Type: application/json" -d '{"source": "partner"}'
 ```
 
-## Структура проекту
+## Endpoints
 
+| Method | Path | Purpose |
+|--------|------|---------|
+| POST | `/auth/register`, `/auth/login` | Sign up (viewer), get a JWT |
+| POST, GET | `/api/leads` | Create, list (filters: `stage`, `source`) |
+| GET | `/api/leads/{id}` | Lead with activities and evaluations |
+| PATCH | `/api/leads/{id}/stage` | Change stage |
+| POST | `/api/leads/{id}/activities` | Add a message, call or note |
+| POST | `/api/leads/{id}/ai_evaluate` | Score now (`sync: true`) or in the background |
+| GET | `/api/leads/{id}/ai_evaluations` | Evaluation history |
+| POST | `/api/leads/{id}/transfer` | Transfer to sales |
+| GET | `/api/sales`, `/api/sales/{id}` | List, read |
+| PATCH | `/api/sales/{id}/stage` | Change sale stage |
+| GET | `/api/admin/ai/status`, `/api/admin/ai/budget` | AI service health, spending |
+| POST | `/api/admin/ai/retrain` | Forward a retrain request to the AI service |
+| GET, POST | `/api/admin/retention/stats`, `/api/admin/retention/cleanup` | Data retention (cleanup is a dry run by default) |
+| POST | `/api/webhooks/lead_created` | Lead intake, `X-API-Key` |
+| GET | `/health` | Liveness check (does not query the database) |
+| GET | `/metrics` | Prometheus metrics |
+
+With `sync: false` the response is a `pending` placeholder; read the result from the history
+endpoint.
+
+## Business rules
+
+Lead pipeline: `new → contacted → qualified → transferred`.
+Sales pipeline: `new → kyc → agreement → paid`.
+
+- Stages advance one step at a time.
+- `lost` is reachable from any stage except the immutable `transferred` and `paid`.
+- `transferred` is set only by the transfer endpoint, which requires all of: stage
+  `qualified`, a `business_domain`, a latest AI score of at least 0.6
+  (`TRANSFER_MIN_SCORE`) and no existing sale.
+
+## AI scoring
+
+The service sends the lead's source, stage, domain, activity count, metadata and last 20
+activities to `AI_SERVICE_URL`. Email addresses and phone numbers are redacted from activity
+text with regular expressions; **lead metadata is sent as is**.
+
+The expected answer:
+
+```json
+{"score": 0.78, "recommendation": "transfer_to_sales", "reason": "...",
+ "model_version": "v1.2.0", "confidence": 0.85}
 ```
-lead_management/
-├── app/
-│   ├── main.py              # FastAPI app factory
-│   ├── api/
-│   │   ├── deps.py          # Dependencies (DB, auth, RBAC)
-│   │   └── routes/          # API endpoints
-│   ├── core/
-│   │   ├── config.py        # Settings (env vars)
-│   │   ├── database.py      # Async DB engine
-│   │   ├── exceptions.py    # Error classes
-│   │   ├── logging.py       # Structured logging
-│   │   ├── metrics.py       # Prometheus metrics
-│   │   ├── rate_limiter.py  # Rate limiting
-│   │   └── security.py      # JWT, password hashing
-│   ├── models/              # SQLAlchemy models
-│   ├── schemas/             # Pydantic schemas
-│   ├── services/            # Business logic
-│   └── workers/             # Background tasks
-├── migrations/              # Alembic migrations
-├── tests/                   # Unit + integration tests
-├── docker-compose.yml
-├── Dockerfile
-├── requirements.txt
-└── requirements-dev.txt
+
+- Three attempts with exponential backoff, then a rule-based fallback score.
+- An unchanged lead is not scored twice within `AI_CACHE_TTL_SECONDS` unless `force_refresh`
+  is set.
+- Each successful external call is counted as `AI_COST_PER_EVAL_USD`. A call that would pass
+  `AI_DAILY_BUDGET_USD` or `AI_MONTHLY_BUDGET_USD` is refused with 429.
+- The cache and the spending counters live in process memory: they reset on restart and are
+  not shared between workers.
+
+The bundled `mock_ai` service implements this contract with simple rules. It is not a model.
+
+## Rate limiting
+
+Sliding window per client IP and route: login, AI evaluation and transfer
+(`RATE_LIMIT_LOGIN`, `RATE_LIMIT_AI_EVAL`, `RATE_LIMIT_TRANSFER`; defaults 5, 10 and 5 per
+minute). Counters are stored in Redis. If Redis is unavailable, each process counts in memory
+and retries Redis 30 seconds later. Behind a reverse proxy, configure uvicorn's
+`--proxy-headers` and `--forwarded-allow-ips`, otherwise all clients share the proxy's IP.
+
+## Metrics
+
+`leads_created_total`, `leads_by_stage` (read from the database on each scrape),
+`stage_transitions_total`, `transfers_total`, `transfers_rejected_total`,
+`ai_evaluations_total`, `ai_score`, `ai_evaluation_duration_seconds`, `ai_errors_total`,
+`http_requests_total`, `http_request_duration_seconds`.
+
+## Tests
+
+```bash
+ruff check .
+pytest
+pytest --cov=app --cov-report=term-missing
 ```
 
-## Ліцензія
+The tests use in-memory SQLite and a fake Redis, so no services are needed. They do not run
+the Alembic migrations or exercise PostgreSQL-specific behaviour. GitHub Actions runs lint and
+tests on Python 3.11 and 3.12.
 
-Proprietary. Всі права захищені.
+`tests/smoke_test.ps1` checks a running server end to end; the variables it needs are listed
+at the top of the script.
+
+## License
+
+Proprietary. All rights reserved.
