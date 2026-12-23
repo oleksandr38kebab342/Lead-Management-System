@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     AI_COST_PER_EVAL_USD: float = 0.05  # Estimated cost per evaluation
     AI_CACHE_TTL_SECONDS: int = 3600  # Cache AI results for 1 hour (based on lead_id, updated_at)
 
+    # Webhooks: the endpoint is disabled while the key is empty
+    WEBHOOK_API_KEY: str = ""
+
     # Business rules
     TRANSFER_MIN_SCORE: float = 0.6
 

@@ -1,18 +1,21 @@
 """FastAPI dependencies — DB session, current user, role checks."""
 
+import hmac
 import uuid
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import Depends, HTTPException, Security, status
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import decode_access_token
 from app.models.user import User
 from app.services.auth_service import AuthService
 
 bearer_scheme = HTTPBearer()
+webhook_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 
@@ -92,3 +95,19 @@ async def require_sales_or_admin(user: CurrentUser) -> User:
             detail="Sales or admin role required",
         )
     return user
+
+
+async def require_webhook_key(
+    api_key: Annotated[str | None, Security(webhook_key_header)],
+) -> None:
+    """Shared-secret check for external integrations (X-API-Key header)."""
+    expected = get_settings().WEBHOOK_API_KEY
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Webhook is disabled: WEBHOOK_API_KEY is not configured",
+        )
+    if not api_key or not hmac.compare_digest(api_key.encode(), expected.encode()):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or missing API key"
+        )
