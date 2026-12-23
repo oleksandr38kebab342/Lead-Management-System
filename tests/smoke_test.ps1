@@ -1,5 +1,11 @@
 $ErrorActionPreference = "Stop"
-$base = "http://127.0.0.1:8000"
+# Needs a running API, an admin account and the webhook key:
+#   $env:ADMIN_EMAIL, $env:ADMIN_PASSWORD  - the account made by `python -m app.cli create-admin`
+#   $env:WEBHOOK_API_KEY                   - the same value the API was started with
+$base = if ($env:BASE_URL) { $env:BASE_URL } else { "http://127.0.0.1:8000" }
+foreach ($name in "ADMIN_EMAIL", "ADMIN_PASSWORD", "WEBHOOK_API_KEY") {
+    if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Set the $name environment variable" }
+}
 $passed = 0
 $failed = 0
 $errors = @()
@@ -62,13 +68,14 @@ Write-Host "2. Authentication"
 $ts = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
 $testEmail = "smoke${ts}@test.com"
 
-$user = Test-EP "POST /auth/register (new user)" {
-    $b = @{name="Smoke Tester"; email=$testEmail; password="test1234"; role="manager"} | ConvertTo-Json
-    Invoke-RestMethod -Uri "$base/auth/register" -Method POST -Body $b -ContentType "application/json"
+Test-EP "POST /auth/register (asking for admin gives viewer)" {
+    $b = @{name="Smoke Tester"; email=$testEmail; password="test1234"; role="admin"} | ConvertTo-Json
+    $r = Invoke-RestMethod -Uri "$base/auth/register" -Method POST -Body $b -ContentType "application/json"
+    if ($r.role -ne "viewer") { throw "expected viewer, got $($r.role)" }
 }
 
 Test-Err "POST /auth/register (duplicate, expect 409)" -Expected 409 {
-    $b = @{name="Smoke Tester"; email=$testEmail; password="test1234"; role="manager"} | ConvertTo-Json
+    $b = @{name="Smoke Tester"; email=$testEmail; password="test1234"} | ConvertTo-Json
     Invoke-RestMethod -Uri "$base/auth/register" -Method POST -Body $b -ContentType "application/json"
 }
 
@@ -85,7 +92,20 @@ Test-Err "POST /auth/login (wrong pass, expect 400)" -Expected 400 {
     Invoke-RestMethod -Uri "$base/auth/login" -Method POST -Body $b -ContentType "application/json"
 }
 
-$headers = @{Authorization = "Bearer $token"}
+$viewerHeaders = @{Authorization = "Bearer $token"}
+
+Test-Err "viewer cannot create a lead (expect 403)" -Expected 403 {
+    $b = @{source="manual"} | ConvertTo-Json
+    Invoke-RestMethod -Uri "$base/api/leads" -Method POST -Body $b -ContentType "application/json" -Headers $viewerHeaders
+}
+
+$adminToken = $null
+Test-EP "POST /auth/login (admin)" {
+    $b = @{email=$env:ADMIN_EMAIL; password=$env:ADMIN_PASSWORD} | ConvertTo-Json
+    $r = Invoke-RestMethod -Uri "$base/auth/login" -Method POST -Body $b -ContentType "application/json"
+    $script:adminToken = $r.access_token
+}
+$headers = @{Authorization = "Bearer $adminToken"}
 
 Test-Err "GET /api/leads (no auth, expect 401)" -Expected 401 {
     Invoke-RestMethod -Uri "$base/api/leads" -Method GET
@@ -238,10 +258,15 @@ Test-EP "GET /api/admin/ai/status" {
 Write-Host ""
 Write-Host "10. Webhooks"
 
+Test-Err "webhook without API key (expect 401)" -Expected 401 {
+    $b = @{source="partner"} | ConvertTo-Json
+    Invoke-RestMethod -Uri "$base/api/webhooks/lead_created" -Method POST -Body $b -ContentType "application/json"
+}
+
 Test-EP "POST /api/webhooks/lead_created" {
     $newts = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
     $b = @{first_name="Webhook"; last_name="Lead"; email="wh${newts}@test.com"; source="partner"; business_domain="second"} | ConvertTo-Json
-    Invoke-RestMethod -Uri "$base/api/webhooks/lead_created" -Method POST -Body $b -ContentType "application/json" -Headers $headers | Out-Null
+    Invoke-RestMethod -Uri "$base/api/webhooks/lead_created" -Method POST -Body $b -ContentType "application/json" -Headers @{"X-API-Key" = $env:WEBHOOK_API_KEY} | Out-Null
 }
 
 # Summary
