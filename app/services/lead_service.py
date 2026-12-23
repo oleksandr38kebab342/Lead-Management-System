@@ -8,15 +8,14 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import ForbiddenError, NotFoundError, ValidationError
 from app.core.metrics import LEADS_CREATED_TOTAL, STAGE_TRANSITIONS_TOTAL
+from app.models.activity import LeadActivity
 from app.models.lead import (
     BUSINESS_DOMAINS,
-    COLD_STAGES,
     IMMUTABLE_STAGES,
     LEAD_SOURCES,
     Lead,
     _next_cold_stage,
 )
-from app.models.activity import LeadActivity
 from app.schemas.lead import ActivityCreate, LeadCreate
 from app.services.audit_service import AuditService
 

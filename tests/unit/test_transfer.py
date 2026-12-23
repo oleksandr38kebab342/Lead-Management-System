@@ -1,6 +1,5 @@
 """Unit tests for transfer business rules."""
 
-import uuid
 from decimal import Decimal
 
 import pytest
@@ -10,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import ConflictError, ForbiddenError, ValidationError
 from app.models.ai_evaluation import AIEvaluation
 from app.models.lead import Lead
-from app.models.sale import Sale
 from app.models.user import User
 from app.services.transfer_service import TransferService
 

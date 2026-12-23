@@ -2,7 +2,7 @@
 
 import asyncio
 import uuid
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
 import pytest
 import pytest_asyncio
@@ -10,8 +10,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.security import hash_password
+from app.models import AIEvaluation, AuditLog, Lead, LeadActivity, Sale, User  # noqa
 from app.models.base import Base
-from app.models import User, Lead, AIEvaluation, Sale, LeadActivity, AuditLog  # noqa
 
 # ── In-memory SQLite for tests ────────────────────────────────────
 TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
@@ -74,8 +74,8 @@ async def test_admin(db_session: AsyncSession) -> User:
 @pytest_asyncio.fixture
 async def client(db_session: AsyncSession, test_user: User) -> AsyncGenerator[AsyncClient, None]:
     """HTTP test client with auth (manager role) and injected DB session."""
-    from app.core.security import create_access_token
     from app.core.database import get_db
+    from app.core.security import create_access_token
     from app.main import app
 
     # Override DB dependency
@@ -102,8 +102,8 @@ async def admin_client(
     db_session: AsyncSession, test_admin: User
 ) -> AsyncGenerator[AsyncClient, None]:
     """HTTP test client with admin role auth and injected DB session."""
-    from app.core.security import create_access_token
     from app.core.database import get_db
+    from app.core.security import create_access_token
     from app.main import app
 
     async def _override_db():
@@ -143,8 +143,8 @@ async def sales_client(
     db_session: AsyncSession, sales_user: User
 ) -> AsyncGenerator[AsyncClient, None]:
     """HTTP test client with sales role auth and injected DB session."""
-    from app.core.security import create_access_token
     from app.core.database import get_db
+    from app.core.security import create_access_token
     from app.main import app
 
     async def _override_db():

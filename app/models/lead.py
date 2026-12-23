@@ -2,11 +2,10 @@
 
 import uuid
 
-from sqlalchemy import JSON, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, GUID, TimestampMixin, UUIDPrimaryKeyMixin
-
+from app.models.base import GUID, Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 # ── Cold-stage pipeline ──────────────────────────────────────────────
 COLD_STAGES = ("new", "contacted", "qualified", "transferred", "lost")

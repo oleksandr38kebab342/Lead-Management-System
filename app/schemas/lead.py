@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -10,19 +10,19 @@ from pydantic import BaseModel, Field
 from app.schemas.common import OrmBase
 
 
-class LeadSource(str, Enum):
+class LeadSource(StrEnum):
     scanner = "scanner"
     partner = "partner"
     manual = "manual"
 
 
-class BusinessDomain(str, Enum):
+class BusinessDomain(StrEnum):
     first = "first"
     second = "second"
     third = "third"
 
 
-class ColdStage(str, Enum):
+class ColdStage(StrEnum):
     new = "new"
     contacted = "contacted"
     qualified = "qualified"
@@ -72,13 +72,13 @@ class StageUpdateResponse(OrmBase):
 
 # ── Activity schemas ──────────────────────────────────────────────
 
-class ActivityType(str, Enum):
+class ActivityType(StrEnum):
     message = "message"
     call = "call"
     note = "note"
 
 
-class ActivityDirection(str, Enum):
+class ActivityDirection(StrEnum):
     inbound = "inbound"
     outbound = "outbound"
 

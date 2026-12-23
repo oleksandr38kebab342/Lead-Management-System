@@ -4,15 +4,15 @@ Revision ID: 002
 Revises: 001
 Create Date: 2026-02-22
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision: str = "002"
-down_revision: Union[str, None] = "001"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "001"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 # Valid values from models/lead.py
@@ -28,21 +28,21 @@ AI_RECOMMENDATIONS = ("transfer_to_sales", "nurture", "wait", "disqualify")
 
 def upgrade() -> None:
     """Add CHECK constraints to enforce valid values at DB level."""
-    
+
     # ── leads.stage — must be valid cold-stage ───────────────────
     op.create_check_constraint(
         "ck_leads_stage",
         "leads",
         sa.column("stage").in_(COLD_STAGES),
     )
-    
+
     # ── leads.source — must be valid source ──────────────────────
     op.create_check_constraint(
         "ck_leads_source",
         "leads",
         sa.column("source").in_(LEAD_SOURCES),
     )
-    
+
     # ── leads.business_domain — must be valid domain (or NULL) ───
     op.create_check_constraint(
         "ck_leads_business_domain",
@@ -52,42 +52,42 @@ def upgrade() -> None:
             sa.column("business_domain").in_(BUSINESS_DOMAINS),
         ),
     )
-    
+
     # ── sales.stage — must be valid sales stage ──────────────────
     op.create_check_constraint(
         "ck_sales_stage",
         "sales",
         sa.column("stage").in_(SALES_STAGES),
     )
-    
+
     # ── lead_activities.type — must be valid type ────────────────
     op.create_check_constraint(
         "ck_lead_activities_type",
         "lead_activities",
         sa.column("type").in_(ACTIVITY_TYPES),
     )
-    
+
     # ── lead_activities.direction — must be valid direction ──────
     op.create_check_constraint(
         "ck_lead_activities_direction",
         "lead_activities",
         sa.column("direction").in_(ACTIVITY_DIRECTIONS),
     )
-    
+
     # ── users.role — must be valid role ──────────────────────────
     op.create_check_constraint(
         "ck_users_role",
         "users",
         sa.column("role").in_(USER_ROLES),
     )
-    
+
     # ── ai_evaluations.recommendation — must be valid value ──────
     op.create_check_constraint(
         "ck_ai_evaluations_recommendation",
         "ai_evaluations",
         sa.column("recommendation").in_(AI_RECOMMENDATIONS),
     )
-    
+
     # ── ai_evaluations.score — must be between 0 and 1 ───────────
     op.create_check_constraint(
         "ck_ai_evaluations_score_range",
@@ -97,7 +97,7 @@ def upgrade() -> None:
             sa.column("score") <= 1,
         ),
     )
-    
+
     # ── ai_evaluations.confidence — must be between 0 and 1 (or NULL)
     op.create_check_constraint(
         "ck_ai_evaluations_confidence_range",

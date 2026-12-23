@@ -1,6 +1,5 @@
 """Unit tests for AI service — fallback scoring."""
 
-import pytest
 
 from app.models.lead import Lead
 from app.services.ai_service import AIService, _strip_pii, _truncate
@@ -43,4 +42,5 @@ class TestFallbackScore:
     def test_partner_bonus(self):
         lead_partner = Lead(source="partner", business_domain=None, activity_count=0, stage="new")
         lead_manual = Lead(source="manual", business_domain=None, activity_count=0, stage="new")
-        assert AIService._fallback_score(lead_partner)["score"] > AIService._fallback_score(lead_manual)["score"]
+        partner_score = AIService._fallback_score(lead_partner)["score"]
+        assert partner_score > AIService._fallback_score(lead_manual)["score"]

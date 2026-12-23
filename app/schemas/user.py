@@ -2,14 +2,14 @@
 
 import uuid
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 
 from pydantic import BaseModel, EmailStr, Field
 
 from app.schemas.common import OrmBase
 
 
-class UserRole(str, Enum):
+class UserRole(StrEnum):
     manager = "manager"
     sales = "sales"
     admin = "admin"

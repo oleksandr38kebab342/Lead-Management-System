@@ -1,20 +1,19 @@
-"""AI evaluation service — adapter pattern for external / local AI with caching and budget guardrails."""
+"""AI evaluation service — external AI adapter with caching and budget guardrails."""
 
 import hashlib
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 import httpx
-from tenacity import retry, stop_after_attempt, wait_exponential
-
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tenacity import retry, stop_after_attempt, wait_exponential
 
 from app.core.config import get_settings
-from app.core.exceptions import AIServiceError, NotFoundError, RateLimitError
+from app.core.exceptions import RateLimitError
 from app.core.logging import get_logger
 from app.core.metrics import (
     AI_ERRORS_TOTAL,
@@ -56,46 +55,46 @@ def _check_and_update_budget(cost: float = 0.0) -> tuple[bool, str | None]:
     Check if budget allows an evaluation and update tracking.
     Returns (allowed, reason_if_blocked).
     """
-    now = datetime.now(timezone.utc)
-    
+    now = datetime.now(UTC)
+
     # Reset daily counter if new day
     if _budget_tracker["daily_reset_date"] != now.date():
         _budget_tracker["daily_spent_usd"] = 0.0
         _budget_tracker["eval_count_today"] = 0
         _budget_tracker["daily_reset_date"] = now.date()
-    
+
     # Reset monthly counter if new month
     current_month = (now.year, now.month)
     if _budget_tracker["monthly_reset_date"] != current_month:
         _budget_tracker["monthly_spent_usd"] = 0.0
         _budget_tracker["eval_count_month"] = 0
         _budget_tracker["monthly_reset_date"] = current_month
-    
+
     # Check daily budget
     if _budget_tracker["daily_spent_usd"] + cost > settings.AI_DAILY_BUDGET_USD:
         return False, f"Daily AI budget exceeded (${settings.AI_DAILY_BUDGET_USD})"
-    
+
     # Check monthly budget
     if _budget_tracker["monthly_spent_usd"] + cost > settings.AI_MONTHLY_BUDGET_USD:
         return False, f"Monthly AI budget exceeded (${settings.AI_MONTHLY_BUDGET_USD})"
-    
+
     # Update spent amounts
     if cost > 0:
         _budget_tracker["daily_spent_usd"] += cost
         _budget_tracker["monthly_spent_usd"] += cost
         _budget_tracker["eval_count_today"] += 1
         _budget_tracker["eval_count_month"] += 1
-    
+
     return True, None
 
 
 def get_budget_status() -> dict[str, Any]:
     """Get current budget usage status."""
-    now = datetime.now(timezone.utc)
-    
+    now = datetime.now(UTC)
+
     # Ensure counters are current
     _check_and_update_budget(0.0)
-    
+
     return {
         "daily": {
             "spent_usd": round(_budget_tracker["daily_spent_usd"], 2),
@@ -158,7 +157,7 @@ def _build_ai_payload(lead: Lead) -> dict[str, Any]:
 
 class AIService:
     """Adapter around AI evaluation — can call external HTTP or run locally.
-    
+
     Features:
     - Caching by (lead_id, updated_at) to avoid redundant AI calls
     - Budget guardrails (daily/monthly limits) to control costs
@@ -178,20 +177,20 @@ class AIService:
     ) -> AIEvaluation:
         """
         Evaluate a lead using AI service.
-        
+
         Args:
             lead: The lead to evaluate
             force_refresh: If True, bypass cache and force new evaluation
-            
+
         Returns:
             AIEvaluation object
-            
+
         Raises:
             RateLimitError: If budget limits are exceeded
         """
         # Check cache first (unless force_refresh)
         cache_key = _get_cache_key(lead.id, lead.updated_at)
-        
+
         if not force_refresh:
             cached = self._get_cached_result(cache_key)
             if cached:
@@ -201,13 +200,13 @@ class AIService:
                 existing = await self.get_latest_evaluation(lead.id)
                 if existing and self._is_evaluation_fresh(existing, lead):
                     return existing
-        
+
         # Check budget before making external call
         allowed, reason = _check_and_update_budget(0.0)  # Pre-check without cost
         if not allowed:
             logger.warning("ai_budget_exceeded", lead_id=str(lead.id), reason=reason)
             raise RateLimitError(reason)
-        
+
         payload = _build_ai_payload(lead)
         start_time = time.time()
         mode = "sync"
@@ -259,7 +258,7 @@ class AIService:
                 "cached": False,
             },
         )
-        
+
         logger.info(
             "ai_evaluation_completed",
             lead_id=str(lead.id),
@@ -268,45 +267,45 @@ class AIService:
             duration_ms=round(duration * 1000, 2),
             cost_usd=cost_incurred,
         )
-        
+
         return evaluation
 
     def _is_evaluation_fresh(self, evaluation: AIEvaluation, lead: Lead) -> bool:
         """Check if existing evaluation is still valid for current lead state."""
         if not evaluation:
             return False
-        
+
         eval_time = evaluation.created_at
         lead_time = lead.updated_at
-        
+
         # Handle timezone-aware vs naive datetime comparison
         # (SQLite returns naive, PostgreSQL returns aware)
         if eval_time.tzinfo is None and lead_time.tzinfo is not None:
             lead_time = lead_time.replace(tzinfo=None)
         elif eval_time.tzinfo is not None and lead_time.tzinfo is None:
             eval_time = eval_time.replace(tzinfo=None)
-        
+
         return eval_time >= lead_time
 
     def _get_cached_result(self, cache_key: str) -> dict | None:
         """Get cached AI result if exists and not expired."""
         if cache_key not in _ai_cache:
             return None
-        
+
         result, timestamp = _ai_cache[cache_key]
         ttl = timedelta(seconds=settings.AI_CACHE_TTL_SECONDS)
-        
-        if datetime.now(timezone.utc) - timestamp > ttl:
+
+        if datetime.now(UTC) - timestamp > ttl:
             # Cache expired
             del _ai_cache[cache_key]
             return None
-        
+
         return result
 
     def _set_cached_result(self, cache_key: str, result: dict) -> None:
         """Cache AI result with timestamp."""
-        _ai_cache[cache_key] = (result, datetime.now(timezone.utc))
-        
+        _ai_cache[cache_key] = (result, datetime.now(UTC))
+
         # Simple cache eviction: remove oldest entries if cache too large
         max_cache_size = 1000
         if len(_ai_cache) > max_cache_size:

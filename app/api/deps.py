@@ -28,8 +28,10 @@ async def get_current_user(
     svc = AuthService(db)
     try:
         user = await svc.get_user(uuid.UUID(payload["sub"]))
-    except Exception:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found"
+        ) from exc
     return user
 
 

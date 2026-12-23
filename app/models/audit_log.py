@@ -2,10 +2,10 @@
 
 import uuid
 
-from sqlalchemy import JSON, ForeignKey, String, Text
+from sqlalchemy import JSON, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base, GUID, TimestampMixin, UUIDPrimaryKeyMixin
+from app.models.base import GUID, Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class AuditLog(UUIDPrimaryKeyMixin, TimestampMixin, Base):

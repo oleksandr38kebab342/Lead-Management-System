@@ -60,10 +60,10 @@ async def retention_stats(db: DbSession, user: CurrentUser):
 async def run_cleanup(data: CleanupRequest, db: DbSession, user: CurrentUser):
     """
     Run data cleanup operations.
-    
+
     By default runs in dry_run mode — shows what would be deleted without actually deleting.
     Set dry_run=false to perform actual cleanup.
-    
+
     Operations:
     - Delete old AI evaluations (keeps latest per lead)
     - Delete old lead activities for terminal leads

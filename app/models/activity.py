@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import ForeignKey, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, GUID, TimestampMixin, UUIDPrimaryKeyMixin
+from app.models.base import GUID, Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 ACTIVITY_TYPES = ("message", "call", "note")
 DIRECTIONS = ("inbound", "outbound")

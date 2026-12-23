@@ -4,12 +4,10 @@ import uuid
 from decimal import Decimal
 
 import pytest
-import pytest_asyncio
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.ai_evaluation import AIEvaluation
-from app.models.lead import Lead
 from app.models.user import User
 
 
@@ -183,7 +181,9 @@ class TestAIEvaluation:
 
         # Run two evaluations (force_refresh=True on second to bypass cache)
         await client.post(f"/api/leads/{lead_id}/ai_evaluate", json={"sync": True})
-        await client.post(f"/api/leads/{lead_id}/ai_evaluate", json={"sync": True, "force_refresh": True})
+        await client.post(
+            f"/api/leads/{lead_id}/ai_evaluate", json={"sync": True, "force_refresh": True}
+        )
 
         resp = await client.get(f"/api/leads/{lead_id}/ai_evaluations")
         assert resp.status_code == 200
@@ -332,7 +332,8 @@ class TestRBAC:
     @pytest.mark.asyncio
     async def test_unauthenticated_rejected(self, db_session: AsyncSession):
         """Requests without auth should be rejected."""
-        from httpx import ASGITransport, AsyncClient as AC
+        from httpx import ASGITransport
+
         from app.core.database import get_db
         from app.main import app
 
@@ -342,7 +343,7 @@ class TestRBAC:
         app.dependency_overrides[get_db] = _override_db
 
         transport = ASGITransport(app=app)
-        async with AC(transport=transport, base_url="http://test") as ac:
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
             resp = await ac.get("/api/leads")
             assert resp.status_code in (401, 403)
 

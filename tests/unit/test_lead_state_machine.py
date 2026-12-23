@@ -1,7 +1,5 @@
 """Unit tests for lead state machine and stage transitions."""
 
-import uuid
-from decimal import Decimal
 
 import pytest
 import pytest_asyncio
@@ -15,8 +13,7 @@ from app.models.lead import (
     _next_cold_stage,
 )
 from app.models.user import User
-from app.models.ai_evaluation import AIEvaluation
-from app.schemas.lead import LeadCreate, LeadSource, BusinessDomain
+from app.schemas.lead import BusinessDomain, LeadCreate, LeadSource
 from app.services.lead_service import LeadService
 
 

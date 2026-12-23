@@ -16,6 +16,7 @@ async def webhook_lead_created(data: LeadCreate, db: DbSession, request: Request
     Uses a system-level owner (first admin user) or requires an API key header.
     """
     from sqlalchemy import select
+
     from app.models.user import User
 
     # Find system/admin user as owner

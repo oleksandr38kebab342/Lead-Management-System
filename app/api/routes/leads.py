@@ -81,7 +81,9 @@ async def get_lead(lead_id: uuid.UUID, db: DbSession, user: CurrentUser):
     response_model=StageUpdateResponse,
     dependencies=[Depends(require_manager_or_admin)],
 )
-async def update_stage(lead_id: uuid.UUID, data: StageUpdateRequest, db: DbSession, user: CurrentUser):
+async def update_stage(
+    lead_id: uuid.UUID, data: StageUpdateRequest, db: DbSession, user: CurrentUser
+):
     svc = LeadService(db)
     previous_stage = (await svc.get_lead(lead_id)).stage
     lead = await svc.update_stage(

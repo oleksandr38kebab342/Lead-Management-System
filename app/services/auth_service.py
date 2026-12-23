@@ -1,7 +1,7 @@
 """Authentication and user management service."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,7 +37,7 @@ class AuthService:
         if not user or not verify_password(password, user.hashed_password):
             raise ValidationError("Invalid email or password")
 
-        user.last_login = datetime.now(timezone.utc)
+        user.last_login = datetime.now(UTC)
         await self.db.flush()
 
         token = create_access_token({"sub": str(user.id), "role": user.role})

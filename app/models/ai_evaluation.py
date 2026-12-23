@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import JSON, ForeignKey, Index, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, GUID, TimestampMixin, UUIDPrimaryKeyMixin
+from app.models.base import GUID, Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class AIEvaluation(UUIDPrimaryKeyMixin, TimestampMixin, Base):

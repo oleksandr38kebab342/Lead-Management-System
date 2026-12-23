@@ -2,14 +2,14 @@
 
 import uuid
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.core.logging import get_logger
 from app.core.metrics import TRANSFERS_REJECTED_TOTAL, TRANSFERS_TOTAL
-from app.models.lead import Lead, SALES_STAGES, IMMUTABLE_STAGES, _next_sales_stage
+from app.models.lead import IMMUTABLE_STAGES, Lead, _next_sales_stage
 from app.models.sale import Sale
 from app.services.ai_service import AIService
 from app.services.audit_service import AuditService
@@ -161,7 +161,7 @@ class TransferService:
         comment: str | None = None,
     ) -> Sale:
         """Update sale stage following the sales pipeline: new → kyc → agreement → paid.
-        
+
         Uses explicit nested transaction for atomicity guarantee.
         """
         async with self.db.begin_nested():
@@ -224,7 +224,7 @@ class TransferService:
                 actor_id=actor_id,
                 payload={"from": current, "to": to_stage, "comment": comment},
             )
-            
+
             logger.info(
                 "sale_stage_changed",
                 sale_id=str(sale_id),
