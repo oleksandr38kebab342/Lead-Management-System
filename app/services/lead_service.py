@@ -2,7 +2,7 @@
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -11,6 +11,7 @@ from app.core.metrics import LEADS_CREATED_TOTAL, STAGE_TRANSITIONS_TOTAL
 from app.models.activity import LeadActivity
 from app.models.lead import (
     BUSINESS_DOMAINS,
+    COLD_STAGES,
     IMMUTABLE_STAGES,
     LEAD_SOURCES,
     Lead,
@@ -84,6 +85,11 @@ class LeadService:
         q = q.order_by(Lead.created_at.desc()).limit(limit).offset(offset)
         result = await self.db.execute(q)
         return list(result.scalars().all())
+
+    async def count_by_stage(self) -> dict[str, int]:
+        """Current number of leads in every cold stage, including empty ones."""
+        result = await self.db.execute(select(Lead.stage, func.count(Lead.id)).group_by(Lead.stage))
+        return dict.fromkeys(COLD_STAGES, 0) | dict(result.all())
 
     # ── Stage transition ──────────────────────────────────────────
 
